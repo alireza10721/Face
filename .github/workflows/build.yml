@@ -1,0 +1,62 @@
+
+name: Build ALI SHAMS FACE SWAP
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '*.zip'
+      - '.github/workflows/build.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Locate project ZIP
+        run: |
+          test -f ALI_SHAMS_FACE_SWAP_GITHUB_PACKAGE.zip
+          mkdir package
+          unzip -q ALI_SHAMS_FACE_SWAP_GITHUB_PACKAGE.zip -d package
+
+      - name: Download face swap engine
+        run: |
+          git clone --depth 1 \
+            https://github.com/AbrahamPaulJ/facefusion-mobile.git upstream
+
+      - name: Apply ALI SHAMS branding
+        run: |
+          SCRIPT=$(find package -name apply_branding.py | head -n 1)
+          ICON=$(find package -name ali_shams_face_swap_icon.png | head -n 1)
+          test -n "$SCRIPT"
+          test -n "$ICON"
+          python3 "$SCRIPT" upstream "$ICON"
+
+      - name: Build Android APK
+        working-directory: upstream/work/android
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon :app:assembleDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: ALI-SHAMS-FACE-SWAP-APK
+          path: upstream/work/android/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
