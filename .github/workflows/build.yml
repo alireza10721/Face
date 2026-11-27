@@ -1,62 +1,55 @@
 
-name: Build ALI SHAMS FACE SWAP
+name: ALI SHAMS FACE SWAP - APK
 
 on:
   workflow_dispatch:
   push:
     paths:
-      - '*.zip'
       - '.github/workflows/build.yml'
+      - '*.zip'
 
 permissions:
   contents: read
 
 jobs:
-  build:
+  download-apk:
+    name: Get Official Face Swap APK
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 20
 
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Setup Java
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '21'
-
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Locate project ZIP
+      - name: Get latest official release
         run: |
-          test -f ALI_SHAMS_FACE_SWAP_GITHUB_PACKAGE.zip
-          mkdir package
-          unzip -q ALI_SHAMS_FACE_SWAP_GITHUB_PACKAGE.zip -d package
+          set -e
+          curl -fsSL \
+            https://api.github.com/repos/AbrahamPaulJ/facefusion-mobile/releases/latest \
+            -o release.json
 
-      - name: Download face swap engine
-        run: |
-          git clone --depth 1 \
-            https://github.com/AbrahamPaulJ/facefusion-mobile.git upstream
+          URL=$(jq -r \
+            '[.assets[] | select(.name | endswith(".apk"))][0].browser_download_url // empty' \
+            release.json)
 
-      - name: Apply ALI SHAMS branding
-        run: |
-          SCRIPT=$(find package -name apply_branding.py | head -n 1)
-          ICON=$(find package -name ali_shams_face_swap_icon.png | head -n 1)
-          test -n "$SCRIPT"
-          test -n "$ICON"
-          python3 "$SCRIPT" upstream "$ICON"
+          if [ -z "$URL" ]; then
+            echo "No APK found in latest official release."
+            cat release.json
+            exit 1
+          fi
 
-      - name: Build Android APK
-        working-directory: upstream/work/android
+          echo "APK_URL=$URL" >> "$GITHUB_ENV"
+
+      - name: Download APK
         run: |
-          chmod +x gradlew
-          ./gradlew --no-daemon :app:assembleDebug
+          mkdir -p output
+          curl -fL "$APK_URL" \
+            -o output/FaceFusion-Mobile.apk
+
+          test -s output/FaceFusion-Mobile.apk
+          file output/FaceFusion-Mobile.apk
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: ALI-SHAMS-FACE-SWAP-APK
-          path: upstream/work/android/app/build/outputs/apk/debug/*.apk
+          path: output/FaceFusion-Mobile.apk
           if-no-files-found: error
+          retention-days: 30
